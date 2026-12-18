@@ -1,0 +1,90 @@
+# XcodeGen spec — the .xcodeproj is generated on the macOS CI runner (`xcodegen generate`).
+name: Openheimer
+options:
+  bundleIdPrefix: com.openheimer
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEAD_CODE_STRIPPING: YES
+
+targets:
+  Openheimer:
+    type: application
+    platform: iOS
+    sources:
+      - path: Openheimer
+    info:
+      path: Openheimer/Info.plist
+      properties:
+        CFBundleDisplayName: Openheimer
+        CFBundleName: Openheimer
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiredDeviceCapabilities:
+          - bluetooth-le
+        UIBackgroundModes:
+          - bluetooth-central
+        NSBluetoothAlwaysUsageDescription: >-
+          Openheimer talks to your Tesla directly over Bluetooth to unlatch the door you choose.
+          No data leaves your iPhone.
+        ITSAppUsesNonExemptEncryption: false
+        # Helps Siri recognise the deliberately-spelled app name.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Oppenheimer
+          - INAlternativeAppName: Open Heimer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.openheimer.app
+        PRODUCT_NAME: Openheimer
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Openheimer/Info.plist
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        CODE_SIGN_STYLE: Automatic
+
+  OpenheimerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: OpenheimerTests
+    dependencies:
+      - target: Openheimer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.openheimer.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Openheimer:
+    build:
+      targets:
+        Openheimer: all
+        OpenheimerTests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - OpenheimerTests
+    run:
+      config: Debug
+    archive:
+      config: Release

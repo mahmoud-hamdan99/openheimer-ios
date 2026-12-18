@@ -1,0 +1,110 @@
+name: Build & test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # macOS 26 image: Xcode 26.x with the iOS 26 SDK. Apps built with it run on iOS 27.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -viE "beta|rc|candidate" | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Generate Xcode project (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate
+
+      - name: Unit tests (iOS Simulator)
+        run: |
+          UDID=$(xcrun simctl list -j devices available | jq -r '[.devices | to_entries[] | select(.key | test("SimRuntime.iOS-(2[6-9]|[3-9][0-9])")) | .key as $rt | .value[] | select(.name | test("^iPhone")) | {rt: $rt, udid}] | sort_by(.rt) | last | .udid')
+          [ -n "$UDID" ] && [ "$UDID" != "null" ] || { xcrun simctl list devices available; exit 1; }
+          echo "Simulator: $UDID"
+          set -o pipefail
+          xcodebuild test \
+            -project Openheimer.xcodeproj \
+            -scheme Openheimer \
+            -destination "id=$UDID" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee test.log | grep -E "^(Test Suite|Test Case.*(passed|failed)|.*error:|\*\* )" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Openheimer.xcodeproj \
+            -scheme Openheimer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build.log | grep -E "(error:|warning: .*deprecated|\*\* BUILD)" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build.log
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Openheimer.app Payload/
+          zip -qry Openheimer.ipa Payload
+          shasum -a 256 Openheimer.ipa | tee Openheimer.ipa.sha256
+          ls -la Openheimer.ipa
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            test.log
+            build.log
+            TestResults.xcresult
+          retention-days: 14
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Openheimer-ipa
+          path: |
+            Openheimer.ipa
+            Openheimer.ipa.sha256
+          retention-days: 30
+
+  release:
+    # Publishing a tag (e.g. v1.0.0) attaches the IPA to a GitHub Release, which Safari on the
+    # iPhone can download directly and SideStore can install.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Openheimer-ipa
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" Openheimer.ipa Openheimer.ipa.sha256 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Openheimer ${GITHUB_REF_NAME}" \
+            --notes "Unsigned build for SideStore. SHA-256: $(cut -d' ' -f1 Openheimer.ipa.sha256)"
