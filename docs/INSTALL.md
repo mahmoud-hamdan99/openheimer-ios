@@ -41,7 +41,13 @@ Your passwords are only ever typed into the official login pages (GitHub, Apple)
 SideStore signs apps on-device by talking to the phone through a local "loopback" VPN. **No traffic leaves the phone through it.**
 
 - **LocalDevVPN** was removed from the App Store around 9 December 2026. If you ever downloaded it, you can still install it from **App Store → your account → Purchased**. Use it if available.
-- Otherwise use **WireGuard**, which is free on the App Store, with the configuration file linked from SideStore's docs. SideStore documents this option as supported.
+- Otherwise use **WireGuard** (free, App Store id1441195209). SideStore's help team recommends it since LocalDevVPN was removed (SideStore issue #1826, Dec 2026):
+  1. Sign in to SideStore, then *Settings → User Customizations → Export WireGuard Config* and import it into WireGuard.
+  2. *Settings → User Customizations → EMProxy (WireGuard) Server*: **ON**. Fully close and reopen SideStore.
+  3. *Settings → Developer Options → Start EMProxy*, then switch the WireGuard tunnel on.
+  The tunnel's endpoint should be `127.0.0.1`, so it only loops back to the phone itself.
+
+> **iOS 27 / SideStore 0.7.0 sign-in or refresh errors** (`-45063`, "could not determine this device's UDID", `DeviceEndpointNotInitialized`): see the tested fixes in [PROGRESS.md § SideStore setup: lessons learned](PROGRESS.md#sidestore-setup-lessons-learned-ios-2721-sidestore-070).
 
 ## D. Install Openheimer
 
